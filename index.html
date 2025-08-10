@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mini Math Runner</title>
+  <style>
+    /* Basic reset and typography */
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      font-family: Arial, Helvetica, sans-serif;
+      background-color: #f5f5f5;
+      color: #333;
+      overflow: hidden;
+    }
+
+    /* Container for the entire game */
+    #game-container {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* The canvas where the game is rendered */
+    canvas {
+      background-color: #ffffff;
+      display: block;
+      margin: 0 auto;
+      border: 2px solid #333;
+    }
+
+    /* Overlay displayed before the game starts or when paused */
+    #overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.6);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      z-index: 10;
+    }
+
+    #overlay.hidden {
+      display: none;
+    }
+
+    .btn {
+      padding: 12px 24px;
+      margin-top: 20px;
+      background: #4285f4;
+      color: #fff;
+      border: none;
+      border-radius: 5px;
+      font-size: 18px;
+      cursor: pointer;
+    }
+
+    .btn:hover {
+      background: #3367d6;
+    }
+
+    /* Score and high-score display */
+    #score-board {
+      position: absolute;
+      top: 8px;
+      left: 10px;
+      background: rgba(255, 255, 255, 0.8);
+      padding: 6px 10px;
+      border-radius: 4px;
+      font-size: 16px;
+    }
+
+    /* On-screen control button for mobile */
+    #controls {
+      position: absolute;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 10px;
+    }
+
+    .ctrl-btn {
+      padding: 10px 16px;
+      background: #4285f4;
+      color: #fff;
+      border: none;
+      border-radius: 4px;
+      font-size: 16px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .ctrl-btn:active {
+      background: #3367d6;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+    <!-- Overlay for start/pause instructions -->
+    <div id="overlay">
+      <h1>Mini Math Runner</h1>
+      <p>Collect the correct answer and avoid wrong ones!<br>Jump with <strong>Space</strong> or tap <strong>JUMP</strong>.</p>
+      <button class="btn" id="startBtn">Start Game</button>
+      <p style="margin-top: 10px; font-size: 14px; max-width: 360px; text-align: center;">
+        Use <strong>P</strong> to pause, <strong>M</strong> to mute. Avoid wrong answers and obstacles.
+      </p>
+    </div>
+    <!-- Scoreboard -->
+    <div id="score-board"></div>
+    <!-- Mobile controls -->
+    <div id="controls">
+      <button class="ctrl-btn" id="jumpBtn">JUMP</button>
+    </div>
+  </div>
+  <script>
+    // JavaScript for Mini Math Runner
+    (function() {
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+      const overlay = document.getElementById('overlay');
+      const startBtn = document.getElementById('startBtn');
+      const jumpBtn = document.getElementById('jumpBtn');
+      const scoreBoard = document.getElementById('score-board');
+
+      // Resize canvas to fit the window
+      function resizeCanvas() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        groundY = canvas.height - groundHeight;
+      }
+      window.addEventListener('resize', resizeCanvas);
+
+      // Game state variables
+      let groundHeight = 60; // height of ground from bottom
+      let groundY; // y coordinate of ground (updated on resize)
+      let runner, items;
+      let currentQuestion;
+      let score;
+      let highScore = parseInt(localStorage.getItem('mmr_highscore') || '0', 10);
+      let lives;
+      let gameSpeed;
+      let spawnTimer;
+      let spawnInterval;
+      let gameOver;
+      let isPaused;
+      let isMuted = false;
+
+      // Track whether the game has actually started. Without this,
+      // the update loop would run before initialization and cause errors.
+      let started = false;
+
+      /*
+       * Play a short beep sound. We defer creation of the AudioContext until the
+       * first time this function is called to avoid browsers blocking audio that
+       * starts before a user gesture. If the Audio API is unavailable or
+       * muted/game over, this function silently does nothing.
+       */
+      let _audioCtx;
+      function playBeep(type) {
+        if (isMuted || gameOver) return;
+        try {
+          // Lazily create the audio context when needed
+          if (!_audioCtx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            _audioCtx = new Ctx();
+          }
+          const ctx = _audioCtx;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = type === 'success' ? 'triangle' : 'sawtooth';
+          osc.frequency.value = type === 'success' ? 500 : 200;
+          gain.gain.value = 0.1;
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
+          osc.stop(ctx.currentTime + 0.3);
+        } catch (e) {
+          // Ignore audio errors
+        }
+      }
+
+      // Runner object
+      function createRunner() {
+        return {
+          x: 80,
+          y: 0,
+          width: 40,
+          height: 60,
+          vy: 0,
+          jumpForce: 14,
+          gravity: 0.7,
+          onGround: false,
+          update() {
+            // Apply gravity
+            this.vy += this.gravity;
+            this.y += this.vy;
+            // Check ground collision
+            if (this.y + this.height > groundY) {
+              this.y = groundY - this.height;
+              this.vy = 0;
+              this.onGround = true;
+            } else {
+              this.onGround = false;
+            }
+          },
+          jump() {
+            if (this.onGround) {
+              this.vy = -this.jumpForce;
+              this.onGround = false;
+            }
+          },
+          draw() {
+            ctx.fillStyle = '#4285f4';
+            ctx.fillRect(this.x, this.y, this.width, this.height);
+            // Face
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(this.x + 10, this.y + 15, 20, 20);
+            ctx.fillStyle = '#000';
+            ctx.fillRect(this.x + 14, this.y + 20, 4, 4);
+            ctx.fillRect(this.x + 22, this.y + 20, 4, 4);
+            ctx.fillRect(this.x + 17, this.y + 28, 6, 2);
+          }
+        };
+      }
+
+      // Item object (for answers or obstacles)
+      function createItem(x, label, type) {
+        return {
+          x: x,
+          y: groundY - 50, // height of 50
+          width: 50,
+          height: 50,
+          label: label,
+          type: type, // 'correct' or 'wrong'
+          update() {
+            this.x -= gameSpeed;
+          },
+          draw() {
+            ctx.fillStyle = this.type === 'correct' ? '#34a853' : '#ea4335';
+            ctx.fillRect(this.x, this.y, this.width, this.height);
+            ctx.fillStyle = '#fff';
+            ctx.font = '20px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(this.label, this.x + this.width / 2, this.y + this.height / 2);
+          }
+        };
+      }
+
+      // Generate a new math question and items
+      function generateQuestion() {
+        const a = Math.floor(Math.random() * 9) + 2; // 2–10
+        const b = Math.floor(Math.random() * 9) + 2;
+        const answer = a * b;
+        currentQuestion = `${a} × ${b} = ?`;
+        // Generate two wrong answers (avoid duplicates)
+        const wrongs = new Set();
+        while (wrongs.size < 2) {
+          const delta = Math.floor(Math.random() * 9) + 1;
+          const wrongVal = answer + (Math.random() < 0.5 ? -delta : delta);
+          if (wrongVal !== answer && wrongVal > 0) wrongs.add(wrongVal);
+        }
+        const options = [answer, ...wrongs];
+        // Shuffle options
+        for (let i = options.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [options[i], options[j]] = [options[j], options[i]];
+        }
+        // Create item objects spaced apart
+        const itemsArr = [];
+        options.forEach((opt, index) => {
+          const type = opt === answer ? 'correct' : 'wrong';
+          const xPos = canvas.width + index * 150;
+          itemsArr.push(createItem(xPos, opt, type));
+        });
+        return itemsArr;
+      }
+
+      // Collision detection between two rectangles
+      function isColliding(a, b) {
+        return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+      }
+
+      // Start or restart the game
+      function initGame() {
+        started = true;
+        runner = createRunner();
+        items = [];
+        score = 0;
+        lives = 3;
+        gameSpeed = 5;
+        spawnInterval = 180; // frames before spawning new question
+        spawnTimer = 0;
+        gameOver = false;
+        isPaused = false;
+        generateAndSpawn();
+      }
+
+      // Spawn new items for a question
+      function generateAndSpawn() {
+        items = items.concat(generateQuestion());
+      }
+
+      // Main update loop
+      function update() {
+        // Skip all updates until the game has started
+        if (!started || gameOver || isPaused) return;
+        // Update runner
+        runner.update();
+        // Update items
+        items.forEach(item => item.update());
+        // Remove off-screen items
+        items = items.filter(item => item.x + item.width > 0);
+        // Check collisions
+        for (let i = 0; i < items.length; i++) {
+          const item = items[i];
+          if (isColliding(runner, item)) {
+            if (item.type === 'correct') {
+              score++;
+              playBeep('success');
+              generateAndSpawn();
+              // Remove the collided item and all items behind it (avoid duplicates)
+              items.splice(i, 1);
+            } else {
+              playBeep('error');
+              lives--;
+              items.splice(i, 1);
+              if (lives <= 0) {
+                endGame();
+                return;
+              }
+            }
+            break;
+          }
+        }
+        // Spawn logic
+        spawnTimer++;
+        if (spawnTimer > spawnInterval) {
+          spawnTimer = 0;
+          generateAndSpawn();
+          // Increase game speed and reduce interval gradually to ramp difficulty
+          if (gameSpeed < 12) gameSpeed += 0.2;
+          if (spawnInterval > 100) spawnInterval -= 2;
+        }
+      }
+
+      // Render everything on the canvas
+      function draw() {
+        // If the game hasn't started yet, don't attempt to draw game objects
+        if (!started) {
+          // Clear canvas and early return to avoid referencing undefined objects
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          return;
+        }
+        // Clear canvas
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        // Draw ground
+        ctx.fillStyle = '#e0e0e0';
+        ctx.fillRect(0, groundY, canvas.width, groundHeight);
+        // Draw question
+        ctx.fillStyle = '#333';
+        ctx.font = '24px Arial';
+        ctx.textAlign = 'left';
+        ctx.fillText(currentQuestion || '', 10, 40);
+        // Draw runner
+        runner.draw();
+        // Draw items
+        items.forEach(item => item.draw());
+        // Update scoreboard
+        scoreBoard.innerHTML = `Score: ${score} | High Score: ${highScore} | Lives: ${lives}`;
+        // (Removed debug: document.title update)
+      }
+
+      // Game loop
+      function loop() {
+        update();
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      // End the game and show overlay
+      function endGame() {
+        gameOver = true;
+        if (score > highScore) {
+          highScore = score;
+          localStorage.setItem('mmr_highscore', String(highScore));
+        }
+        overlay.querySelector('h1').textContent = 'Game Over';
+        overlay.querySelector('p').innerHTML = `Your score: <strong>${score}</strong><br>High score: <strong>${highScore}</strong>`;
+        startBtn.textContent = 'Play Again';
+        overlay.classList.remove('hidden');
+      }
+
+      // Pause/unpause the game
+      function togglePause() {
+        if (gameOver) return;
+        isPaused = !isPaused;
+        if (!isPaused) {
+          overlay.classList.add('hidden');
+        } else {
+          overlay.querySelector('h1').textContent = 'Paused';
+          overlay.querySelector('p').innerHTML = 'Game is paused. Press P to resume.';
+          startBtn.textContent = 'Resume';
+          overlay.classList.remove('hidden');
+        }
+      }
+
+      // Toggle mute/unmute
+      function toggleMute() {
+        isMuted = !isMuted;
+      }
+
+      // Handle keyboard input
+      document.addEventListener('keydown', (e) => {
+        if (e.code === 'Space' || e.code === 'ArrowUp') {
+          runner.jump();
+        } else if (e.code === 'KeyP') {
+          togglePause();
+        } else if (e.code === 'KeyM') {
+          toggleMute();
+        }
+      });
+      // Handle mobile button
+      jumpBtn.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        runner.jump();
+      });
+      jumpBtn.addEventListener('click', () => {
+        runner.jump();
+      });
+      // Start button listener
+      startBtn.addEventListener('click', () => {
+        overlay.classList.add('hidden');
+        initGame();
+      });
+
+      // Initialisation
+      resizeCanvas();
+      overlay.classList.remove('hidden');
+      // Start loop
+      requestAnimationFrame(loop);
+
+      // (No debug code required here)
+    })();
+  </script>
+</body>
+</html>
