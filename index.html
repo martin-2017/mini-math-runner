@@ -1,461 +1,532 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Mini Math Runner</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mini Math Runner – Mobile Edition</title>
   <style>
-    /* Basic reset and typography */
-    html, body {
+    /*
+     * Mobile‑friendly endless runner game designed for children.
+     * The layout uses responsive units so it scales to any screen size.
+     */
+    html,
+    body {
       margin: 0;
       padding: 0;
-      height: 100%;
       width: 100%;
+      height: 100%;
       font-family: Arial, Helvetica, sans-serif;
-      background-color: #f5f5f5;
-      color: #333;
+      background-color: #fafafa;
       overflow: hidden;
     }
 
-    /* Container for the entire game */
     #game-container {
       position: relative;
       width: 100vw;
       height: 100vh;
       overflow: hidden;
+      background: linear-gradient(to bottom, #cbe8fc, #e7f7ff);
     }
 
-    /* The canvas where the game is rendered */
+    /* The canvas occupies the full container */
     canvas {
-      background-color: #ffffff;
       display: block;
-      margin: 0 auto;
-      border: 2px solid #333;
+      width: 100%;
+      height: 100%;
+      background-color: #ffffff;
+      box-shadow: 0 0 8px rgba(0, 0, 0, 0.25);
     }
 
-    /* Overlay displayed before the game starts or when paused */
-    #overlay {
+    /* HUD for displaying score, lives, question, etc. */
+    #hud {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      padding: 0.5rem;
+      color: #333;
+      font-size: 1.2rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+
+    #hud span {
+      margin-right: 1rem;
+    }
+
+    /* Large on‑screen jump button for mobile */
+    #jumpBtn {
+      position: absolute;
+      bottom: 1rem;
+      right: 1rem;
+      width: 5rem;
+      height: 5rem;
+      border-radius: 50%;
+      background-color: #ffca28;
+      color: #333;
+      border: none;
+      font-size: 1.2rem;
+      font-weight: bold;
+      box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+      cursor: pointer;
+      z-index: 10;
+    }
+    #jumpBtn:active {
+      transform: translateY(2px);
+    }
+
+    /* Start screen overlay */
+    #startScreen {
       position: absolute;
       top: 0;
       left: 0;
       width: 100%;
       height: 100%;
-      background: rgba(0, 0, 0, 0.6);
+      background: rgba(255, 255, 255, 0.95);
       display: flex;
       flex-direction: column;
-      align-items: center;
       justify-content: center;
-      color: #fff;
-      z-index: 10;
+      align-items: center;
+      z-index: 20;
     }
-
-    #overlay.hidden {
-      display: none;
+    #startScreen h1 {
+      margin-bottom: 1rem;
+      color: #333;
+      font-size: 2rem;
     }
-
-    .btn {
-      padding: 12px 24px;
-      margin-top: 20px;
-      background: #4285f4;
-      color: #fff;
+    #startScreen button {
+      padding: 0.8rem 1.5rem;
+      font-size: 1.2rem;
       border: none;
-      border-radius: 5px;
-      font-size: 18px;
+      border-radius: 0.5rem;
+      background-color: #29b6f6;
+      color: white;
       cursor: pointer;
     }
-
-    .btn:hover {
-      background: #3367d6;
+    #startScreen button:hover {
+      background-color: #039be5;
     }
 
-    /* Score and high-score display */
-    #score-board {
+    /* Modal overlay for game over */
+    #gameOver {
       position: absolute;
-      top: 8px;
-      left: 10px;
-      background: rgba(255, 255, 255, 0.8);
-      padding: 6px 10px;
-      border-radius: 4px;
-      font-size: 16px;
-    }
-
-    /* On-screen control button for mobile */
-    #controls {
-      position: absolute;
-      bottom: 10px;
-      left: 50%;
-      transform: translateX(-50%);
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(255, 255, 255, 0.95);
       display: flex;
-      gap: 10px;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      z-index: 20;
+      visibility: hidden;
     }
-
-    .ctrl-btn {
-      padding: 10px 16px;
-      background: #4285f4;
-      color: #fff;
+    #gameOver h2 {
+      margin-bottom: 1rem;
+      color: #333;
+      font-size: 1.8rem;
+    }
+    #gameOver button {
+      padding: 0.8rem 1.5rem;
+      font-size: 1.1rem;
       border: none;
-      border-radius: 4px;
-      font-size: 16px;
+      border-radius: 0.5rem;
+      background-color: #66bb6a;
+      color: white;
       cursor: pointer;
-      user-select: none;
+      margin-top: 1rem;
+    }
+    #gameOver button:hover {
+      background-color: #43a047;
     }
 
-    .ctrl-btn:active {
-      background: #3367d6;
+    /* Responsive text sizes */
+    @media (max-width: 600px) {
+      #hud {
+        font-size: 1rem;
+      }
+      #jumpBtn {
+        width: 4.5rem;
+        height: 4.5rem;
+        font-size: 1rem;
+      }
+      #startScreen h1 {
+        font-size: 1.8rem;
+      }
     }
   </style>
 </head>
 <body>
   <div id="game-container">
     <canvas id="gameCanvas"></canvas>
-    <!-- Overlay for start/pause instructions -->
-    <div id="overlay">
-      <h1>Mini Math Runner</h1>
-      <p>Collect the correct answer and avoid wrong ones!<br>Jump with <strong>Space</strong> or tap <strong>JUMP</strong>.</p>
-      <button class="btn" id="startBtn">Start Game</button>
-      <p style="margin-top: 10px; font-size: 14px; max-width: 360px; text-align: center;">
-        Use <strong>P</strong> to pause, <strong>M</strong> to mute. Avoid wrong answers and obstacles.
-      </p>
+    <div id="hud">
+      <span id="score">Score: 0</span>
+      <span id="lives">Lives: 5</span>
+      <span id="question">Question: </span>
+      <span id="best">Best: 0</span>
     </div>
-    <!-- Scoreboard -->
-    <div id="score-board"></div>
-    <!-- Mobile controls -->
-    <div id="controls">
-      <button class="ctrl-btn" id="jumpBtn">JUMP</button>
+    <button id="jumpBtn">JUMP</button>
+    <div id="startScreen">
+      <h1>Mini Math Runner</h1>
+      <p>Tap the screen or press the JUMP button to jump. Avoid obstacles and collect the correct answers!</p>
+      <button id="startBtn">Start Game</button>
+    </div>
+    <div id="gameOver">
+      <h2>Game Over</h2>
+      <p id="finalScore">Your score: 0</p>
+      <button id="restartBtn">Play Again</button>
     </div>
   </div>
+
   <script>
-    // JavaScript for Mini Math Runner
-    (function() {
-      const canvas = document.getElementById('gameCanvas');
-      const ctx = canvas.getContext('2d');
-      const overlay = document.getElementById('overlay');
-      const startBtn = document.getElementById('startBtn');
-      const jumpBtn = document.getElementById('jumpBtn');
-      const scoreBoard = document.getElementById('score-board');
+    /*
+     * Game objects and state
+     */
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    // Adjust canvas size to the container
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
 
-      // Resize canvas to fit the window
-      function resizeCanvas() {
-        canvas.width = window.innerWidth;
-        canvas.height = window.innerHeight;
-        groundY = canvas.height - groundHeight;
-      }
-      window.addEventListener('resize', resizeCanvas);
+    // HUD elements
+    const scoreEl = document.getElementById('score');
+    const livesEl = document.getElementById('lives');
+    const questionEl = document.getElementById('question');
+    const bestEl = document.getElementById('best');
+    const jumpBtn = document.getElementById('jumpBtn');
+    const startScreen = document.getElementById('startScreen');
+    const startBtn = document.getElementById('startBtn');
+    const gameOverEl = document.getElementById('gameOver');
+    const restartBtn = document.getElementById('restartBtn');
+    const finalScoreEl = document.getElementById('finalScore');
 
-      // Game state variables
-      let groundHeight = 60; // height of ground from bottom
-      let groundY; // y coordinate of ground (updated on resize)
-      let runner, items;
-      let currentQuestion;
-      let score;
-      let highScore = parseInt(localStorage.getItem('mmr_highscore') || '0', 10);
-      let lives;
-      let gameSpeed;
-      let spawnTimer;
-      let spawnInterval;
-      let gameOver;
-      let isPaused;
-      let isMuted = false;
+    // Persistent best score stored in localStorage
+    let bestScore = parseInt(localStorage.getItem('mmr_best') || '0');
+    bestEl.textContent = `Best: ${bestScore}`;
 
-      // Track whether the game has actually started. Without this,
-      // the update loop would run before initialization and cause errors.
-      let started = false;
-
-      /*
-       * Play a short beep sound. We defer creation of the AudioContext until the
-       * first time this function is called to avoid browsers blocking audio that
-       * starts before a user gesture. If the Audio API is unavailable or
-       * muted/game over, this function silently does nothing.
-       */
-      let _audioCtx;
-      function playBeep(type) {
-        if (isMuted || gameOver) return;
-        try {
-          // Lazily create the audio context when needed
-          if (!_audioCtx) {
-            const Ctx = window.AudioContext || window.webkitAudioContext;
-            if (!Ctx) return;
-            _audioCtx = new Ctx();
-          }
-          const ctx = _audioCtx;
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = type === 'success' ? 'triangle' : 'sawtooth';
-          osc.frequency.value = type === 'success' ? 500 : 200;
-          gain.gain.value = 0.1;
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start();
-          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
-          osc.stop(ctx.currentTime + 0.3);
-        } catch (e) {
-          // Ignore audio errors
-        }
-      }
-
-      // Runner object
-      function createRunner() {
-        return {
-          x: 80,
-          y: 0,
-          width: 40,
-          height: 60,
-          vy: 0,
-          jumpForce: 14,
-          gravity: 0.7,
-          onGround: false,
-          update() {
-            // Apply gravity
-            this.vy += this.gravity;
-            this.y += this.vy;
-            // Check ground collision
-            if (this.y + this.height > groundY) {
-              this.y = groundY - this.height;
-              this.vy = 0;
-              this.onGround = true;
-            } else {
-              this.onGround = false;
-            }
-          },
-          jump() {
-            if (this.onGround) {
-              this.vy = -this.jumpForce;
-              this.onGround = false;
-            }
-          },
-          draw() {
-            ctx.fillStyle = '#4285f4';
-            ctx.fillRect(this.x, this.y, this.width, this.height);
-            // Face
-            ctx.fillStyle = '#fff';
-            ctx.fillRect(this.x + 10, this.y + 15, 20, 20);
-            ctx.fillStyle = '#000';
-            ctx.fillRect(this.x + 14, this.y + 20, 4, 4);
-            ctx.fillRect(this.x + 22, this.y + 20, 4, 4);
-            ctx.fillRect(this.x + 17, this.y + 28, 6, 2);
-          }
-        };
-      }
-
-      // Item object (for answers or obstacles)
-      function createItem(x, label, type) {
-        return {
-          x: x,
-          y: groundY - 50, // height of 50
-          width: 50,
-          height: 50,
-          label: label,
-          type: type, // 'correct' or 'wrong'
-          update() {
-            this.x -= gameSpeed;
-          },
-          draw() {
-            ctx.fillStyle = this.type === 'correct' ? '#34a853' : '#ea4335';
-            ctx.fillRect(this.x, this.y, this.width, this.height);
-            ctx.fillStyle = '#fff';
-            ctx.font = '20px Arial';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(this.label, this.x + this.width / 2, this.y + this.height / 2);
-          }
-        };
-      }
-
-      // Generate a new math question and items
-      function generateQuestion() {
-        const a = Math.floor(Math.random() * 9) + 2; // 2–10
-        const b = Math.floor(Math.random() * 9) + 2;
-        const answer = a * b;
-        currentQuestion = `${a} × ${b} = ?`;
-        // Generate two wrong answers (avoid duplicates)
-        const wrongs = new Set();
-        while (wrongs.size < 2) {
-          const delta = Math.floor(Math.random() * 9) + 1;
-          const wrongVal = answer + (Math.random() < 0.5 ? -delta : delta);
-          if (wrongVal !== answer && wrongVal > 0) wrongs.add(wrongVal);
-        }
-        const options = [answer, ...wrongs];
-        // Shuffle options
-        for (let i = options.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [options[i], options[j]] = [options[j], options[i]];
-        }
-        // Create item objects spaced apart
-        const itemsArr = [];
-        options.forEach((opt, index) => {
-          const type = opt === answer ? 'correct' : 'wrong';
-          const xPos = canvas.width + index * 150;
-          itemsArr.push(createItem(xPos, opt, type));
-        });
-        return itemsArr;
-      }
-
-      // Collision detection between two rectangles
-      function isColliding(a, b) {
-        return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
-      }
-
-      // Start or restart the game
-      function initGame() {
-        started = true;
-        runner = createRunner();
-        items = [];
-        score = 0;
-        lives = 3;
-        gameSpeed = 5;
-        spawnInterval = 180; // frames before spawning new question
-        spawnTimer = 0;
-        gameOver = false;
-        isPaused = false;
-        generateAndSpawn();
-      }
-
-      // Spawn new items for a question
-      function generateAndSpawn() {
-        items = items.concat(generateQuestion());
-      }
-
-      // Main update loop
-      function update() {
-        // Skip all updates until the game has started
-        if (!started || gameOver || isPaused) return;
-        // Update runner
-        runner.update();
-        // Update items
-        items.forEach(item => item.update());
-        // Remove off-screen items
-        items = items.filter(item => item.x + item.width > 0);
-        // Check collisions
-        for (let i = 0; i < items.length; i++) {
-          const item = items[i];
-          if (isColliding(runner, item)) {
-            if (item.type === 'correct') {
-              score++;
-              playBeep('success');
-              generateAndSpawn();
-              // Remove the collided item and all items behind it (avoid duplicates)
-              items.splice(i, 1);
-            } else {
-              playBeep('error');
-              lives--;
-              items.splice(i, 1);
-              if (lives <= 0) {
-                endGame();
-                return;
-              }
-            }
-            break;
-          }
-        }
-        // Spawn logic
-        spawnTimer++;
-        if (spawnTimer > spawnInterval) {
-          spawnTimer = 0;
-          generateAndSpawn();
-          // Increase game speed and reduce interval gradually to ramp difficulty
-          if (gameSpeed < 12) gameSpeed += 0.2;
-          if (spawnInterval > 100) spawnInterval -= 2;
-        }
-      }
-
-      // Render everything on the canvas
-      function draw() {
-        // If the game hasn't started yet, don't attempt to draw game objects
-        if (!started) {
-          // Clear canvas and early return to avoid referencing undefined objects
-          ctx.clearRect(0, 0, canvas.width, canvas.height);
-          return;
-        }
-        // Clear canvas
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        // Draw ground
-        ctx.fillStyle = '#e0e0e0';
-        ctx.fillRect(0, groundY, canvas.width, groundHeight);
-        // Draw question
-        ctx.fillStyle = '#333';
-        ctx.font = '24px Arial';
-        ctx.textAlign = 'left';
-        ctx.fillText(currentQuestion || '', 10, 40);
-        // Draw runner
-        runner.draw();
-        // Draw items
-        items.forEach(item => item.draw());
-        // Update scoreboard
-        scoreBoard.innerHTML = `Score: ${score} | High Score: ${highScore} | Lives: ${lives}`;
-        // (Removed debug: document.title update)
-      }
-
-      // Game loop
-      function loop() {
-        update();
-        draw();
-        requestAnimationFrame(loop);
-      }
-
-      // End the game and show overlay
-      function endGame() {
-        gameOver = true;
-        if (score > highScore) {
-          highScore = score;
-          localStorage.setItem('mmr_highscore', String(highScore));
-        }
-        overlay.querySelector('h1').textContent = 'Game Over';
-        overlay.querySelector('p').innerHTML = `Your score: <strong>${score}</strong><br>High score: <strong>${highScore}</strong>`;
-        startBtn.textContent = 'Play Again';
-        overlay.classList.remove('hidden');
-      }
-
-      // Pause/unpause the game
-      function togglePause() {
-        if (gameOver) return;
-        isPaused = !isPaused;
-        if (!isPaused) {
-          overlay.classList.add('hidden');
-        } else {
-          overlay.querySelector('h1').textContent = 'Paused';
-          overlay.querySelector('p').innerHTML = 'Game is paused. Press P to resume.';
-          startBtn.textContent = 'Resume';
-          overlay.classList.remove('hidden');
-        }
-      }
-
-      // Toggle mute/unmute
-      function toggleMute() {
-        isMuted = !isMuted;
-      }
-
-      // Handle keyboard input
-      document.addEventListener('keydown', (e) => {
-        if (e.code === 'Space' || e.code === 'ArrowUp') {
-          runner.jump();
-        } else if (e.code === 'KeyP') {
-          togglePause();
-        } else if (e.code === 'KeyM') {
-          toggleMute();
-        }
-      });
-      // Handle mobile button
-      jumpBtn.addEventListener('touchstart', (e) => {
+    // Key state for keyboard controls
+    const keys = {
+      up: false,
+    };
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' || e.code === 'ArrowUp') {
+        keys.up = true;
         e.preventDefault();
-        runner.jump();
-      });
-      jumpBtn.addEventListener('click', () => {
-        runner.jump();
-      });
-      // Start button listener
-      startBtn.addEventListener('click', () => {
-        overlay.classList.add('hidden');
-        initGame();
-      });
+      }
+    });
+    document.addEventListener('keyup', (e) => {
+      if (e.code === 'Space' || e.code === 'ArrowUp') {
+        keys.up = false;
+        e.preventDefault();
+      }
+    });
 
-      // Initialisation
-      resizeCanvas();
-      overlay.classList.remove('hidden');
-      // Start loop
-      requestAnimationFrame(loop);
+    // Runner character
+    class Runner {
+      constructor() {
+        this.width = 50;
+        this.height = 50;
+        this.x = canvas.width * 0.1;
+        this.y = canvas.height - this.height - 10;
+        this.velocityY = 0;
+        this.jumpStrength = 16;
+        this.gravity = 0.8;
+        this.onGround = true;
+      }
+      update() {
+        // Jumping logic
+        if ((keys.up || jumpPressed) && this.onGround) {
+          this.velocityY = -this.jumpStrength;
+          this.onGround = false;
+        }
+        // Apply gravity
+        this.velocityY += this.gravity;
+        this.y += this.velocityY;
+        // Floor collision
+        const groundY = canvas.height - this.height - 10;
+        if (this.y >= groundY) {
+          this.y = groundY;
+          this.velocityY = 0;
+          this.onGround = true;
+        }
+      }
+      draw() {
+        ctx.fillStyle = '#ff7043';
+        ctx.fillRect(this.x, this.y, this.width, this.height);
+      }
+    }
 
-      // (No debug code required here)
-    })();
+    // Obstacle class
+    class Obstacle {
+      constructor(speed) {
+        this.width = 40 + Math.random() * 20;
+        this.height = 40 + Math.random() * 40;
+        this.x = canvas.width;
+        this.y = canvas.height - this.height - 10;
+        this.speed = speed;
+      }
+      update() {
+        this.x -= this.speed;
+      }
+      draw() {
+        ctx.fillStyle = '#9e9e9e';
+        ctx.fillRect(this.x, this.y, this.width, this.height);
+      }
+    }
+
+    // Item representing an answer option
+    class Item {
+      constructor(answer, correct, speed) {
+        this.radius = 20;
+        this.x = canvas.width;
+        this.y = canvas.height - 60 - Math.random() * 120;
+        this.speed = speed;
+        this.answer = answer;
+        this.correct = correct;
+      }
+      update() {
+        this.x -= this.speed;
+        // Assist magnet: automatically collect correct item when near the runner
+        if (kidMode && this.correct) {
+          const dx = runner.x + runner.width / 2 - this.x;
+          const dy = runner.y + runner.height / 2 - this.y;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist < 80) {
+            this.x += dx * 0.1;
+            this.y += dy * 0.1;
+          }
+        }
+      }
+      draw() {
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+        ctx.fillStyle = this.correct ? '#66bb6a' : '#ef5350';
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 16px Arial';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(this.answer, this.x, this.y);
+      }
+    }
+
+    // Game variables
+    let obstacles = [];
+    let items = [];
+    let obstacleTimer = 0;
+    let itemTimer = 0;
+    let spawnInterval = 1500; // ms
+    let itemInterval = 3500; // ms for new question and items
+    let gameSpeed = 6; // base speed
+    let score = 0;
+    let lives = 5;
+    let question = '';
+    let correctAnswer = 0;
+    let kidMode = true; // slower speeds and assist by default
+
+    // Jump state for button/touch
+    let jumpPressed = false;
+    jumpBtn.addEventListener('touchstart', () => {
+      jumpPressed = true;
+    });
+    jumpBtn.addEventListener('touchend', () => {
+      jumpPressed = false;
+    });
+    jumpBtn.addEventListener('mousedown', () => {
+      jumpPressed = true;
+    });
+    jumpBtn.addEventListener('mouseup', () => {
+      jumpPressed = false;
+    });
+    // Also allow tapping anywhere on the screen to jump
+    canvas.addEventListener('touchstart', () => {
+      jumpPressed = true;
+    });
+    canvas.addEventListener('touchend', () => {
+      jumpPressed = false;
+    });
+    canvas.addEventListener('mousedown', () => {
+      jumpPressed = true;
+    });
+    canvas.addEventListener('mouseup', () => {
+      jumpPressed = false;
+    });
+
+    // Generate a new multiplication question
+    function newQuestion() {
+      const a = Math.floor(2 + Math.random() * 9);
+      const b = Math.floor(2 + Math.random() * 9);
+      question = `${a} × ${b}`;
+      correctAnswer = a * b;
+      questionEl.textContent = `Question: ${question}`;
+      // Generate items: one correct and two wrong answers
+      const wrong1 = correctAnswer + Math.floor(Math.random() * 5 + 1);
+      let wrong2 = correctAnswer - Math.floor(Math.random() * 4 + 1);
+      if (wrong2 === correctAnswer || wrong2 < 0) wrong2 = correctAnswer + 7;
+      const answers = [
+        { ans: correctAnswer, correct: true },
+        { ans: wrong1, correct: false },
+        { ans: wrong2, correct: false },
+      ];
+      // Shuffle answers and spawn items evenly spaced
+      answers.sort(() => Math.random() - 0.5);
+      items = [];
+      answers.forEach((obj, idx) => {
+        const item = new Item(obj.ans, obj.correct, gameSpeed);
+        item.y = canvas.height - 120 - idx * 70;
+        items.push(item);
+      });
+    }
+
+    // Initialize runner
+    let runner;
+
+    function resetGame() {
+      runner = new Runner();
+      obstacles = [];
+      items = [];
+      obstacleTimer = 0;
+      itemTimer = 0;
+      gameSpeed = kidMode ? 4 : 6;
+      spawnInterval = kidMode ? 2000 : 1500;
+      itemInterval = kidMode ? 4000 : 3500;
+      score = 0;
+      lives = kidMode ? 5 : 3;
+      newQuestion();
+      scoreEl.textContent = `Score: ${score}`;
+      livesEl.textContent = `Lives: ${lives}`;
+    }
+
+    // Game loop
+    let lastTime = 0;
+    let isGameRunning = false;
+    function gameLoop(timestamp) {
+      if (!isGameRunning) return;
+      const delta = timestamp - lastTime;
+      lastTime = timestamp;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      // Update runner
+      runner.update();
+      runner.draw();
+      // Spawn obstacles
+      obstacleTimer += delta;
+      if (obstacleTimer > spawnInterval) {
+        obstacles.push(new Obstacle(gameSpeed));
+        obstacleTimer = 0;
+        // Increase difficulty slowly
+        gameSpeed += kidMode ? 0.05 : 0.1;
+      }
+      // Update and draw obstacles
+      for (let i = obstacles.length - 1; i >= 0; i--) {
+        const obs = obstacles[i];
+        obs.speed = gameSpeed;
+        obs.update();
+        obs.draw();
+        // Remove offscreen obstacles
+        if (obs.x + obs.width < 0) {
+          obstacles.splice(i, 1);
+        }
+        // Collision detection with runner
+        if (
+          runner.x < obs.x + obs.width &&
+          runner.x + runner.width > obs.x &&
+          runner.y < obs.y + obs.height &&
+          runner.y + runner.height > obs.y
+        ) {
+          obstacles.splice(i, 1);
+          lives--;
+          livesEl.textContent = `Lives: ${lives}`;
+          if (navigator.vibrate) navigator.vibrate(200);
+          if (lives <= 0) {
+            endGame();
+            return;
+          }
+        }
+      }
+      // Update and draw items
+      itemTimer += delta;
+      if (itemTimer > itemInterval) {
+        newQuestion();
+        itemTimer = 0;
+      }
+      for (let i = items.length - 1; i >= 0; i--) {
+        const it = items[i];
+        it.speed = gameSpeed;
+        it.update();
+        it.draw();
+        // Remove offscreen items
+        if (it.x + it.radius < 0) {
+          items.splice(i, 1);
+        }
+        // Collision with runner (circular vs rectangle)
+        const distX = Math.max(runner.x, Math.min(it.x, runner.x + runner.width)) - it.x;
+        const distY = Math.max(runner.y, Math.min(it.y, runner.y + runner.height)) - it.y;
+        if (distX * distX + distY * distY < it.radius * it.radius) {
+          // If correct answer
+          if (it.correct) {
+            score += 10;
+          } else {
+            score -= 5;
+            lives--;
+            if (navigator.vibrate) navigator.vibrate(200);
+            if (lives <= 0) {
+              endGame();
+              return;
+            }
+            livesEl.textContent = `Lives: ${lives}`;
+          }
+          items.splice(i, 1);
+          scoreEl.textContent = `Score: ${score}`;
+        }
+      }
+      // Request next frame
+      requestAnimationFrame(gameLoop);
+    }
+
+    function startGame() {
+      isGameRunning = true;
+      startScreen.style.display = 'none';
+      gameOverEl.style.visibility = 'hidden';
+      resetGame();
+      lastTime = performance.now();
+      requestAnimationFrame(gameLoop);
+    }
+
+    function endGame() {
+      isGameRunning = false;
+      finalScoreEl.textContent = `Your score: ${score}`;
+      gameOverEl.style.visibility = 'visible';
+      // Update best score
+      if (score > bestScore) {
+        bestScore = score;
+        localStorage.setItem('mmr_best', bestScore);
+        bestEl.textContent = `Best: ${bestScore}`;
+      }
+    }
+
+    // Start button
+    startBtn.addEventListener('click', () => {
+      startGame();
+    });
+    restartBtn.addEventListener('click', () => {
+      startGame();
+    });
+    // Prevent context menu on long press (mobile)
+    window.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    // Provide ability to toggle Kid Mode via console for testing
+    window.toggleKidMode = function () {
+      kidMode = !kidMode;
+      resetGame();
+      console.log('Kid Mode:', kidMode);
+    };
   </script>
 </body>
 </html>
